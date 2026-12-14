@@ -1,0 +1,4 @@
+variant,diff_vs_classic,lo,hi,model
+adjacent,-0.48,-0.5800000000000001,-0.3799999999999999,Qwen/Qwen3.5-4B
+blocked_corner,0.020000000000000018,0.0,0.050000000000000044,Qwen/Qwen3.5-4B
+gravity,-0.51,-0.61,-0.4099999999999999,Qwen/Qwen3.5-4B

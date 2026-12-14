@@ -1,0 +1,3 @@
+model,variant,n,same_choice,legal_bf16,legal_fp32,diff,lo,hi
+Qwen/Qwen3.5-2B,classic,100,0.99,0.89,0.89,0.0,0.0,0.0
+Qwen/Qwen3.5-2B,gravity,100,0.97,0.25,0.25,0.0,-0.03,0.03

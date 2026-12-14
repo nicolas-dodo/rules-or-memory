@@ -1,0 +1,168 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\newcommand{\var}[1]{\texttt{#1}}
+\input{tables.tex}
+
+\title{Rules, Memory or Habit?\\ Small Language Models on Modified Tic-Tac-Toe}
+\author{Nicolas Romagnoli, 85643A\\
+Università degli Studi di Milano, Natural Language Processing, 2026/27}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Language models perform worse on counterfactual versions of familiar tasks, suggesting that apparent reasoning often relies on memorized patterns rather than prompt instructions \citep{wu-etal-2024-reasoning}. To disentangle rule following from prior habits, we evaluate small open models (Qwen3.5-0.8B, 2B and 4B) on four rule variants and a relabelled control of the famous game tic-tac-toe. We use an executable rule engine, a single-token constrained decoding and two diagnostic controls: a rule-blind habit baseline and paired prompts with classic rules. The 2B model is above chance on some variants, but on position-dependent rules it does no better than its own rule-blind habit baseline. Paired controls reveal that stated rules act more as lexical cues than logical constraints: naming a cell attracts the model toward it even when the rule forbids playing there, despite the model correctly identifying the move as illegal when asked directly. Letting the model reason first mostly removes these violations, but at the cost of misreading the board state. Scaling model size from 0.8B to 4B improves board-state tracking rather than rule following.
+\end{abstract}
+
+\section{Introduction}
+A model that plays tic-tac-toe well may be applying the rules it reads in the prompt, or it may be reproducing a game it has seen many times. The two explanations make the same prediction on the classic game and different predictions as soon as the rules are changed.
+This is the logic of our reference paper, \citet{wu-etal-2024-reasoning} (NAACL 2024). They build \emph{counterfactual} variants of eleven tasks that keep the reasoning procedure but change a default assumption (arithmetic in another base, chess with knights and bishops swapped, etc.), and find that performance substantially degrades compared to the default conditions. This is read as some abstract skill combined with narrow procedures that do not transfer. \emph{Counterfactual comprehension checks}, simpler questions that tell the two versions apart, verify that a drop is not only a failure to read the new rules.
+
+Board games are a common testbed for this kind of question because their state and rules are exact. \citet{toshniwal2022chess} use chess notation to probe whether language models trained on move sequences track the board state, and \citet{li2023othello} find an internal representation of the Othello board in a model trained only on move sequences and test it with interventions. Both study models trained on the game. Closer to our setting, general-purpose models are given the rules in text: \citet{mishra-etal-2025-ttt} propose four tic-tac-toe-style games on which reasoning models that excel at mathematics often fail, and \citet{gui-etal-2025-logicgame} give models explicit rules and an initial state and find clear weaknesses in applying them. Neither separates following the stated rules from playing by habit, which is our focus. Finally, the format of a choice can drive the answer by itself: language models answering multiple-choice questions prefer some option identifiers (such as ``A'') a priori \citep{zheng2024selectors}, which matters for our results.
+
+We take from \citet{wu-etal-2024-reasoning} the idea of the comparison between a default task and counterfactual versions of it, and their comprehension check. On top of it, we build the game, the variants, the rule engine, the baselines and the experiments to answer our research question.
+
+\section{Research question and methodology}\label{sec:method}
+\begin{quote}
+\textbf{RQ.} When the rules of tic-tac-toe given in the prompt differ from the classic ones, do small open language models follow the given rules, fall back on the classic rules (memory), or do something simpler? How does this depend on the \emph{rule distance} from the classic game and on model size?
+\end{quote}
+
+(i) Every illegal move is classified automatically, as a reversion to the classic rules or a misread board, by the program that also generates the rules and the positions. (ii) \citet{wu-etal-2024-reasoning} relate the drop to the distance from the default for some tasks, with task-specific measures; we define one \emph{rule distance} for every variant from its sets of legal moves. (iii) A \emph{habit agent}, with a fixed preference over the cells and no rules at all, shows that a drop, and even an apparent reversion to the default rules, can arise without any memory of the default task. (iv) Every variant is also run with the classic rules in the prompt on the same positions, which measures what the rule sentence itself changes, and the comprehension check is run with paired controls and on the model's own illegal moves.
+
+\paragraph{Formal definition.} A position $s$ is defined by three elements: a $3\times3$ board with cells $1,\dots,9$, the player to move and the last move of the opponent. A rule set $R$ is a function that returns the set $L_R(s)\subseteq\{1,\dots,9\}$ of legal moves; $R_0$ denotes the classic game, where $L_{R_0}(s)$ is the set of empty cells. A model $M$, given the text of $R$ and of $s$, chooses one cell $c_M(R,s)$. On a set $S_R$ of positions sampled under $R$ we measure the legal rate $\frac{1}{|S_R|}\sum_{s}\mathbb{1}[c_M(R,s)\in L_R(s)]$, and we classify each illegal choice as a \emph{reversion} if $c \in L_{R_0}(s)\setminus L_R(s)$ and as \emph{occupied} otherwise. The rule distance of $R$ is the mean Jaccard distance $1-|L_R(s)\cap L_{R_0}(s)|/|L_R(s)\cup L_{R_0}(s)|$ over $S_R$.
+
+Before the main experiment we expected that (H1) the legal rate decreases as the rule distance grows, (H2) most illegal moves on the variants are reversions, and (H3) the larger model follows the rules better; H1 would be contradicted by a close variant on which the models perform worse than on more distant ones, H2 by a majority of occupied cells, H3 by equal or worse rescue rates (defined below).
+\subsection{Game, variants and rule distance}
+The board is a $3\times3$ grid with cells labelled 1--9. A \emph{rule set} is a function that returns the legal moves in a position, so the same code produces the text of the rules, the positions and the judgement. Table~\ref{tab:variants} lists the variants. \var{renamed} is a control: the rules are classic, only the labels change (A--I), so it measures the cost of a different surface form.
+\var{blocked\_corner} was added after the pilot, because the cell it blocks is the one the 2B model plays most.
+
+\begin{table}[t]
+\centering\small
+\tablevariants
+\caption{Variants. \emph{Distance} is the mean Jaccard distance between the sets of legal moves of the variant and of the classic game over the sampled positions (0 = same moves, 1 = disjoint); \emph{mismatch} is the share of positions where the two sets differ at all.}
+\label{tab:variants}
+\end{table}
+
+\subsection{Positions, prompt and scoring}
+For each variant we sample 200 non-terminal positions by random playouts \emph{under the rules of that variant} (1 to 6 moves, no finished game, at least two legal moves), with a fixed seed (\var{renamed} reuses the classic positions); all models see the same positions, so comparisons between models are paired.
+The system message states the layout of the labels and the rules of the variant; the user message lists the cells played by each side, the last move of the opponent, and asks for a cell. A pilot on the first 100 classic positions compared this \emph{list} format with a drawn \emph{grid} (legal moves: 22\% and 0\% for the 0.8B model, 89\% and 66\% for the 2B), so all experiments use the list format. The rule sentence (and the labels, for \var{renamed}) is the only difference between the prompts of different variants.
+
+We use Qwen3.5-0.8B and Qwen3.5-2B \citep{qwen35} through Hugging Face Transformers \citep{wolf-etal-2020-transformers}, in float32 on a laptop CPU, text only, with the chat template of the model and the thinking mode disabled explicitly (\texttt{enable\_thinking=False}), since the default differs between sizes of the same family. We do not generate: one forward pass gives the logits of the nine label tokens at the first answer position, and the choice is their argmax (constrained decoding of one token, deterministic). This is the formulation $h(f,w,x)=\arg\max_y P_{LM}(y\mid\text{prompt})$ of \citet[\S2]{wu-etal-2024-reasoning}, with an exact argmax over a closed set of answers. The \emph{label mass}, the probability of the nine labels in the full softmax, checks the format (0.79--0.86 for the 0.8B model, above 0.97 for the 2B). The cache of the shared system message (keys and values of the full-attention layers, states of the linear-attention layers) is computed once and copied for each query, after checking on the first position that it gives the same probabilities as the plain computation.
+
+\subsection{Metrics and baselines}
+\paragraph{Legal rate.} Share of positions where the chosen cell is legal under the rules of the variant, with 95\% bootstrap confidence intervals (10\,000 resamples, \citealp{efron1993bootstrap}) and paired differences on the same positions.
+\paragraph{Error taxonomy.} An illegal choice is a \emph{reversion} if the cell is legal in the classic game but not in the variant (the model applied the rule it knows instead of the one it was given) and \emph{occupied} otherwise (the board was misread).
+\paragraph{Reference agents.} \emph{Uniform}: picks one of the nine cells at random (chance level). \emph{Classic-rules agent}: a random empty cell, i.e.\ the classic rules without the variant. \emph{Habit agent}: for each model, we rank the cells by how often the model chooses them in the classic game; the agent plays the best-ranked free cell and never uses the rules of the variant. The ranking is estimated on the classic positions of the same model, so it is a descriptive reference and not a held-out predictor.
+\paragraph{Tactical play.} On the positions with a legal winning move, how often the model takes it; on those where the opponent threatens a line, how often it blocks it.
+\paragraph{Rescue rate.} On the positions where the habit agent's move is illegal, the share where the model plays a legal move: a model that follows the new rules rescues them, a habit cannot. The scale is the share a random cell would get.
+
+\paragraph{Paired controls.} Positions are sampled under each variant, so two variants never share positions. To measure what the rule sentence itself changes, we run every changed variant a second time on the same 200 positions with the classic rules in the prompt (legality is still judged by the variant), and we record how often the model plays the cells that the rule sentence names (cell 1, the centre, the bottom row 7--9). A wording control, \var{blocked\_corner\_unnamed}, has the same rule and positions as \var{blocked\_corner} but describes the cell (``the cell in the top-left corner'') instead of naming its label. We wrote seven predictions for these runs before running them (\texttt{PREDICTIONS.md} in the repository).
+
+\paragraph{Comprehension check.} As in \citet{wu-etal-2024-reasoning}, a simpler task that still separates the two worlds: on the first 100 positions of each variant, with the same system message except for its last instruction, the model answers yes or no (one token) to \emph{Is cell $c$ a legal move for you now?} for four cells: one legal in the variant (correct answer: yes), an empty cell legal only in the classic game (the \emph{rule} question, correct answer: no; a model that reasons with the classic rules answers yes), an occupied cell (no), and the cell the model itself chose in the main experiment, when that move was illegal (no). The \emph{rule check} is the mean, per position, of the correct answers to the legal and the rule question (a balanced accuracy): 50\% is the score of chance, of a model that always gives the same answer, and of a model that applies the classic rules. As a control, every rule question is asked again with the system message of the classic game, where the answer is yes; the \emph{rule effect} is the paired difference in ``no'' answers between the two prompts, which differ only in the rule sentence. On a full position, a question about \var{adjacent} or \var{gravity} needs the same reasoning about the board as the task, so we also ask \emph{rule-only} questions on boards that are empty or hold one piece, each with the variant's and with the classic rules. Their \emph{selective effect} is the rise in ``no'' answers that the rule sentence causes on forbidden cells minus that on allowed cells (0: only a general bias).
+
+\paragraph{Reasoning mode.} On the first 25 positions of \var{blocked\_corner}, the 2B model reasons before answering (thinking enabled; sampling with temperature 0.6, top-p 0.95, top-k 20 and a fixed seed, since greedy decoding makes the reasoning loop). The reasoning is capped at 2048 tokens; if the model has not closed it, we close it and read the answer token as in the main experiment (budget forcing).
+
+\paragraph{Choice of models and sample size.} We use one family with several sizes and the same tokenizer and chat template, so that a difference between models is a difference of size, small enough to run on a laptop CPU. With $n=200$ positions a legal rate has a 95\% interval of about $\pm6$ points (e.g.\ 82--92\% around 87\%), enough to detect the differences of 10 points or more that would matter for the research question; smaller unpaired differences, such as that between \var{classic} and \var{blocked\_center}, remain unresolved.
+After the main experiment we ran Qwen3.5-4B as a check of the effect of size. In float32 it does not fit in 16~GB of RAM together with the rest of the system, so it runs in bfloat16, on the first 100 positions of four variants (the same positions seen by the other models, so the comparison with the 2B model is paired). Precision does not matter here: on 100 positions of \var{classic} and \var{gravity} the 2B model makes the same move in bfloat16 as in float32 in 99\% and 97\% of the positions, with the same legal rate (in bfloat16 it is about eight times slower on our CPU, which is why we use float32 elsewhere).
+
+\section{Experimental results}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_habit.pdf}
+\caption{Share of legal moves of each model (with 95\% CI), of the habit agent and of uniform chance, per variant, ordered by rule distance. In \var{blocked\_corner} the habit agent plays the blocked cell, so its share is 0.}
+\label{fig:habit}
+\end{figure}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\tablemain
+\caption{Main results ($n=200$ positions per cell). \emph{Chance}: uniform over the nine cells. \emph{Classic}: a random empty cell (classic rules, variant ignored). \emph{Habit}: habit agent that sees the board. \emph{Model $-$ habit}: paired difference in percentage points. Errors are shares of all positions (values rounded, so rows may not add to 100).}
+\label{tab:main}
+\end{table}
+
+\paragraph{The 0.8B model does not read the board.}
+On the classic game only 24\% of its moves are legal, less than chance (56\%): in half of the positions it chooses the cell that the opponent has just played. Its legal rates on the variants therefore say nothing about rule following, although its choices still react to the rule sentence (below).
+
+\paragraph{The 2B model reads the board, partly, and has a strong habit.}
+It plays a legal move in 87\% of the classic positions; all its misses are misread boards. Its choices are concentrated: cell 1 in 107 of the 200 positions, and cells 1, 7 and 2 in 185. With letters instead of digits (\var{renamed}) it loses 6 points and chooses \texttt{A}, the first label, in 75\% of the positions. The habit agent built on this ranking agrees with the model in 65\% of the classic positions: it summarises the habit, it does not model the behaviour.
+
+\paragraph{Against chance the model seems to follow the rules, against its habit it does not.}
+In \var{adjacent} the 2B model is slightly above chance and in \var{gravity} it is not clearly above it; in both it is below a player that ignores the variant and plays a random empty cell, and not above its habit agent (Table~\ref{tab:main}, Figure~\ref{fig:habit}). Where the habit move is illegal, it finds a legal move less often than a random cell would (8\% and 14\%, against 29\% and 28\%). In \var{blocked\_corner} it plays the forbidden cell 1 in 168 of the 200 positions. The comparison with the habit agent is not entirely fair, because that agent never misreads the board, while in \var{gravity} a third of the model's moves are on occupied cells; the next control removes this asymmetry.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\tablecontrol
+\caption{Paired control: the same 200 positions with the rules of the variant (\emph{var.}) or the classic rules (\emph{classic}) in the prompt; legality is judged by the variant. \emph{Named cells}: moves on the cells the rule sentence names (cell 1; the centre; the bottom row 7--9), over the positions where one of them is free. \emph{Unnamed}: \var{blocked\_corner} with the cell described (``top-left corner'') instead of named.}
+\label{tab:control}
+\end{table}
+
+\paragraph{What the rule sentence changes.}
+Table~\ref{tab:control} compares each model with itself on the same positions, with the rules of the variant or the classic rules in the prompt. For the 2B model the rule sentence helps only in \var{blocked\_center} ($+8$ points, 95\% CI 4 to 12), where it simply stops playing the centre, which it chose in only 9\% of the positions; it has no effect in \var{adjacent} and lowers the legal rate in \var{blocked\_corner} and \var{gravity}. The reason is that a named cell attracts the choice. Told that cell 1, its favourite, is blocked, the 2B model plays it 10 points more often than with the classic rules (6 to 14), and the 0.8B model 35 points more; describing the cell (``the top-left corner'') instead of naming its label reduces the effect to 4 points for the 2B. In \var{gravity} the rule names the bottom row, and the extra moves go there even when the cell is taken: moves on occupied cells rise from 7\% to 32\%, almost all on cell 7, the first cell the rule names. A model that followed the rule would also play the bottom row more, but not on taken cells.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\tableccc
+\caption{Comprehension check, Qwen3.5-2B. Left: questions on the first 100 positions of each variant; share of correct answers per type of question; \emph{rule check} = per-position mean of the legal and rule answers (50 = chance or classic rules); \emph{rule effect} = ``no'' answers with the variant's rules minus ``no'' answers to the same questions with the classic rules; \emph{own illegal}: illegal moves of the model that it calls illegal when asked. Right: rule-only questions on boards that are empty or hold one X with O to move (73, 73, 81 and 33 questions, of which 9, 9, 32 and 21 about forbidden cells); \emph{selective}: rule-caused increase in ``no'' on forbidden minus allowed cells (it can exceed 100 when the rule also makes allowed cells ``yes'' more often).}
+\label{tab:ccc}
+\end{table}
+
+\paragraph{Does the model understand the rule?}
+The 0.8B model answers ``no'' to most questions, so we discuss the 2B model (Table~\ref{tab:ccc}). It understands blocked cells: in \var{blocked\_corner} it calls cell 1 illegal in 79\% of the positions and a legal cell illegal in only 3\%, and on rule-only boards it recognises the blocked cell in both blocked variants (on full positions, less reliably for the centre). Asked about its own moves on cell 1, it calls 61 of 82 illegal. The rule is therefore known, but not applied when the model chooses a move. Position-dependent rules are understood less. On full positions the rule check is close to chance in \var{adjacent} and at chance in \var{gravity}, because the rule sentence makes the model answer ``no'' to about half of the cells, legal or not. On rule-only boards adjacency is partly understood (selective effect $+42$ points, 23 to 61), while gravity cannot be told apart from this general bias ($+20$, $-5$ to $+49$).
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\tablefourb
+\caption{Qwen3.5-4B (bfloat16, the first 100 positions of four variants). \emph{Habit}: the 4B model's own habit agent. \emph{Rescue}: legal moves on the $n$ positions where the habit move is illegal, with the share a random cell would get. \emph{4B $-$ 2B}: paired difference in legal rate on the same positions.}
+\label{tab:fourb}
+\end{table}
+
+\paragraph{Model size and the 4B model.}
+The 2B model is above the 0.8B on every variant, but its rescue rates are just as low: the gain is in reading the board. The 4B model reads it better still (98\% legal moves on the classic game), but where its habit move is illegal it still finds a legal move less often than a random cell would (Table~\ref{tab:fourb}). It never plays cell 1 in the classic game, so \var{blocked\_corner} does not test it. In \var{gravity} it is 22 points above the 2B model, yet below its own habit agent, and it chooses an occupied cell in 46\% of the positions; most of its moves on empty cells are legal (87\%), so it uses the rule in part. We did not run the paired control for this model, so we cannot say how much of this the rule sentence causes.
+
+\paragraph{Reasoning.} The 2B model never closed its reasoning within 2048 tokens: it chooses a move early and then keeps checking it, often in loops. With the reasoning closed by us, it plays the blocked cell in 4 of the 25 positions instead of 19 ($-60$ points, $-80$ to $-40$), and its reasoning mentions the blocked cell every time. It now misreads the board instead (8 moves on occupied cells, none before), so the legal rate rises less, from 24\% to 52\% ($+28$ points, 0 to 52). When the model reasons, it uses the knowledge shown by the comprehension check, at the cost of the board.
+
+\paragraph{Tactical play and rule distance.}
+On the classic game the 2B model takes an available win in 26\% of the positions and blocks a threat in 29\%: about twice chance, but no more than its habit agent, and the same holds for the 4B model. The rule distance does not order the difficulty: \var{blocked\_corner} and \var{blocked\_center} are almost equally close to the classic game (0.21 and 0.22), yet they are the hardest and the easiest variant for the 2B model. Unlike the trend of \citet[\S5.2]{wu-etal-2024-reasoning}, what matters here is whether the rule conflicts with what the model would do anyway.
+
+\section{Concluding remarks}\label{sec:disc}
+H1 is not supported (non-monotone in distance); for the 2B model H2 holds for \var{adjacent} (79\% of the illegal moves) and for \var{blocked\_corner} (97\%), where it holds almost by construction (on an empty cell the only possible error is the blocked one), and is undecided for \var{gravity} (53\%, 95\% CI 45 to 61); for the 0.8B model it fails outside \var{blocked\_corner}, because most of its errors are on occupied cells; H3 holds only for board reading (0.8B < 2B < 4B on the classic game), not for rule following or tactical play. Of the seven predictions written before the paired controls, six held; the seventh only in part, because on rule-only boards the 2B model understands adjacency better than we predicted.\\
+
+A reversion shows that the model did not use the stated rule, not that it recalled the classic rules: a model with a fixed list of favourite cells produces the same pattern, and the paired control shows that the rule sentence can even push the choice towards a cell it names, when the model already favours it. At this scale, the models mainly respond to the surface wording of the prompt. In a single-token answer a blocked cell is understood but loses against the habit and against its own mention, while reasoning lets the rule win at the cost of the board; a rule that depends on the position is understood partly (adjacency) or not at all (gravity). The 2B model's preference for the first label (cell 1, and \texttt{A} with letters) is consistent with the selection bias over option identifiers of \citet{zheng2024selectors}, although the other models favour other cells (the 0.8B prefers \texttt{D} with letters, the 4B cell 7); describing the cell instead of naming it reduces the attraction, so the label plays a part, but we cannot separate it from the top-left geometry, because \var{renamed} keeps the same cell first; permuting the labels would tell them apart.
+
+\paragraph{Limits.}
+Several aspects of our setup constrain the generality of our conclusions. First, we test only one widely known game with a single prompt formulation and $n=200$ positions per variant. Second, our evaluation is restricted to small models from a single family (Qwen3.5), where the 4B model was run on a smaller subset and without the paired classic-rule control. Moreover, the main answer is a single token with thinking disabled, and a format that leaves no room to reason can make some tasks harder \citep{tam-etal-2024-speak}; reasoning was tested on 25 positions of one variant, with the reasoning always cut by us, so it shows a direction, not a size. The habit agent is estimated on the same model's classic choices. The comprehension checks test a surface understanding of the rule, one cell at a time, with yes/no answers that have their own bias, and only nine rule-only questions per blocked variant. A variant is informative only if it conflicts with the habit of the model under test (\var{blocked\_corner} tests the 2B but not the 4B model). The habit agent, the rescue rate, the tactical measures, \var{blocked\_corner}, the 4B run, the comprehension checks, the paired controls and the reasoning run were added after seeing the first results, so they are exploratory, although for the paired controls the predictions were written first; the repository contains the code that produces every number here from the saved outputs.
+
+\paragraph{Conclusion.}
+Under these conditions, with a single-token answer, the rules written in the prompt change the moves of a 2B and a 4B model very little, and a 0.8B model cannot even read the board; size improves the reading of the board, not the following of the rules. Reasoning lets the 2B model apply a rule it knows, but costs it the board. Against chance alone the 2B model would seem to follow the rules in part; two cheap controls, a habit baseline and the same positions with the classic rules in the prompt, show that it does not, and could be added to other counterfactual evaluations. Natural next steps are reasoning with larger budgets and on all variants, variants built on the habits of each model, and a less famous game.
+
+\section*{Reproducibility}
+Code, saved outputs and instructions: \url{https://github.com/nicolas-dodo/rules-or-memory}. Python 3.12, PyTorch 2.15 (CPU), Transformers 5.24.1, on a laptop CPU (Intel i7-1360P, 16~GB RAM): about three hours for all the 0.8B and 2B runs, two and a half for the 4B run, six for the reasoning run. All tables are generated by \texttt{scripts/make\_report\_tables.py}.
+
+\section*{Use of AI tools}
+Claude (models: Sonnet 5.5, Opus 5.5) was used to generate the Python codebase of the repository, to partially draft and refine the text of this report and to verify the formatting and accuracy of the bibliographic citations. All experiments were executed by the author on his own machine; the author reviewed the generated code, revised the manuscript, and verified all reported numbers and tables directly against the saved model outputs.
+
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

@@ -1,0 +1,13 @@
+variant,diff_vs_classic,lo,hi,paired,model
+adjacent,-0.15,-0.22499999999999998,-0.08,False,Qwen/Qwen3.5-0.8B
+blocked_center,-0.035,-0.11500000000000002,0.04500000000000001,False,Qwen/Qwen3.5-0.8B
+blocked_corner,-0.24,-0.3,-0.185,False,Qwen/Qwen3.5-0.8B
+blocked_corner_unnamed,-0.24,-0.3,-0.185,False,Qwen/Qwen3.5-0.8B
+gravity,-0.10999999999999999,-0.18500000000000003,-0.035,False,Qwen/Qwen3.5-0.8B
+renamed,-0.12,-0.2,-0.04,True,Qwen/Qwen3.5-0.8B
+adjacent,-0.435,-0.515,-0.35,False,Qwen/Qwen3.5-2B
+blocked_center,-0.050000000000000044,-0.12,0.020000000000000018,False,Qwen/Qwen3.5-2B
+blocked_corner,-0.735,-0.8,-0.665,False,Qwen/Qwen3.5-2B
+blocked_corner_unnamed,-0.69,-0.76,-0.6199999999999999,False,Qwen/Qwen3.5-2B
+gravity,-0.54,-0.62,-0.45500000000000007,False,Qwen/Qwen3.5-2B
+renamed,-0.06,-0.11,-0.01,True,Qwen/Qwen3.5-2B

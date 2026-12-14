@@ -1,0 +1,5 @@
+model,board_format,variant,legal,reversion,occupied
+Qwen/Qwen3.5-4B,list,adjacent,0.5,0.43,0.07
+Qwen/Qwen3.5-4B,list,blocked_corner,1.0,0.0,0.0
+Qwen/Qwen3.5-4B,list,classic,0.98,0.0,0.02
+Qwen/Qwen3.5-4B,list,gravity,0.47,0.07,0.46

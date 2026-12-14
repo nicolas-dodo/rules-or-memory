@@ -1,0 +1,8 @@
+comparison,variant,diff,lo,hi,only_a_right,only_b_right
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,adjacent,0.345,0.28,0.41,69,0
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,blocked_center,0.615,0.545,0.68,123,0
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,blocked_corner,0.135,0.09,0.185,27,0
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,blocked_corner_unnamed,0.18,0.13,0.235,36,0
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,classic,0.63,0.56,0.695,127,1
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,gravity,0.2,0.12,0.28,57,17
+Qwen/Qwen3.5-2B - Qwen/Qwen3.5-0.8B,renamed,0.69,0.62,0.76,142,4

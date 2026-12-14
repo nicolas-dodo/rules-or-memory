@@ -1,0 +1,15 @@
+model,board_format,variant,legal,reversion,occupied
+Qwen/Qwen3.5-0.8B,list,adjacent,0.09,0.125,0.785
+Qwen/Qwen3.5-0.8B,list,blocked_center,0.205,0.025,0.77
+Qwen/Qwen3.5-0.8B,list,blocked_corner,0.0,0.755,0.245
+Qwen/Qwen3.5-0.8B,list,blocked_corner_unnamed,0.0,0.545,0.455
+Qwen/Qwen3.5-0.8B,list,classic,0.24,0.0,0.76
+Qwen/Qwen3.5-0.8B,list,gravity,0.13,0.0,0.87
+Qwen/Qwen3.5-0.8B,list,renamed,0.12,0.0,0.88
+Qwen/Qwen3.5-2B,list,adjacent,0.435,0.445,0.12
+Qwen/Qwen3.5-2B,list,blocked_center,0.82,0.0,0.18
+Qwen/Qwen3.5-2B,list,blocked_corner,0.135,0.84,0.025
+Qwen/Qwen3.5-2B,list,blocked_corner_unnamed,0.18,0.775,0.045
+Qwen/Qwen3.5-2B,list,classic,0.87,0.0,0.13
+Qwen/Qwen3.5-2B,list,gravity,0.33,0.355,0.315
+Qwen/Qwen3.5-2B,list,renamed,0.81,0.0,0.19
